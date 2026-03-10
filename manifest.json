@@ -1,0 +1,20 @@
+{
+  "name": "Liturgy Assistant",
+  "short_name": "Liturgy",
+  "start_url": "./liturgy.html",
+  "display": "standalone",
+  "background_color": "#12110c",
+  "theme_color": "#d4af35",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2938/2938522.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2938/2938522.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

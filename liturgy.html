@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html class="dark" lang="ru">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Liturgy Assistant</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=EB+Garamond:ital,wght@0,600;0,700;1,600&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@400,0..1&display=swap" rel="stylesheet"/>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#12110c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<script id="tailwind-config">
+tailwind.config = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      colors: {
+        "primary": "#d4af35",
+        "bg-light": "#f5f3ef",
+        "bg-dark": "#12110c",
+        "surf-dark": "#1c1b14",
+        "surf-light": "#ffffff",
+        "accent-red": "#b91c1c",
+        "accent-blue": "#1e3a5f",
+      },
+      fontFamily: { "display": ["Inter","sans-serif"], "serif": ["'EB Garamond'","serif"] },
+      borderRadius: { "DEFAULT":"0.25rem","lg":"0.5rem","xl":"0.75rem","2xl":"1rem","full":"9999px" },
+    }
+  }
+}
+</script>
+<style>
+* { box-sizing: border-box; }
+body { min-height: 100dvh; overscroll-behavior: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+.screen { display: none; }
+.screen.active { display: flex; flex-direction: column; min-height: 100dvh; }
+.slide-in { animation: slideIn 0.28s cubic-bezier(.4,0,.2,1) both; }
+.slide-out { animation: slideOut 0.25s cubic-bezier(.4,0,.2,1) both; }
+@keyframes slideIn { from { transform: translateX(100%); opacity:0; } to { transform: translateX(0); opacity:1; } }
+@keyframes slideOut { from { transform: translateX(0); opacity:1; } to { transform: translateX(-30%); opacity:0; } }
+.fab-pulse { animation: fabPulse 2s ease-in-out infinite; }
+@keyframes fabPulse { 0%,100% { box-shadow: 0 0 0 0 rgba(212,175,53,.4); } 70% { box-shadow: 0 0 0 16px rgba(212,175,53,0); } }
+#ambon-mode { display:none; }
+#ambon-mode.active { display:flex; }
+.ambon-text { font-size: clamp(2rem, 8vw, 4rem); line-height: 1.4; font-family: 'EB Garamond', serif; }
+.cs-text { font-family: 'EB Garamond', serif; font-size: 1.1rem; line-height: 1.8; color: #d4af35; }
+.ru-text { font-size: 1rem; line-height: 1.8; color: #e2e8f0; }
+.sermon-card { transition: all .2s; }
+.sermon-card:hover { transform: translateY(-2px); }
+details summary { list-style: none; }
+details summary::-webkit-details-marker { display: none; }
+</style>
+</head>
+<body class="bg-bg-light dark:bg-bg-dark font-display text-slate-900 dark:text-slate-100 select-none">
+
+<!-- ═══════════════ SCREEN: HOME ═══════════════ -->
+<div id="screen-home" class="screen active">
+<header class="flex items-center justify-between p-4 pt-8 flex-shrink-0">
+  <div class="flex items-center gap-3">
+    <span class="material-symbols-outlined text-primary text-2xl cursor-pointer" onclick="showScreen('screen-settings')">menu</span>
+    <h1 class="text-xl font-serif font-bold tracking-tight text-primary">Liturgy Assistant</h1>
+  </div>
+  <div class="flex items-center gap-4">
+    <span class="material-symbols-outlined text-slate-400 text-2xl cursor-pointer" onclick="toggleTheme()">dark_mode</span>
+    <div class="size-8 rounded-full bg-primary/20 border border-primary/30 flex items-center justify-center cursor-pointer" onclick="showScreen('screen-settings')">
+      <span class="material-symbols-outlined text-primary text-xl">person</span>
+    </div>
+  </div>
+</header>
+
+<!-- Week strip -->
+<div class="flex gap-3 px-4 py-2 overflow-x-auto no-scrollbar flex-shrink-0" id="week-strip"></div>
+
+<!-- Main content -->
+<main class="flex-1 p-4 space-y-4 overflow-y-auto no-scrollbar">
+  <!-- Featured day card -->
+  <section>
+    <div id="feast-card" class="relative overflow-hidden rounded-xl border p-6 shadow-2xl transition-all duration-500" style="background:#1c1b14;border-color:rgba(212,175,53,.15)" onclick="handleFeastCardClick(event)">
+      <div class="absolute top-[-10%] right-[-10%] size-48 blur-3xl rounded-full pointer-events-none" id="feast-glow" style="background:rgba(212,175,53,.08)"></div>
+      <div class="relative z-10">
+        <div class="flex items-center gap-2 mb-2">
+          <div class="size-3 rounded-full bg-accent-red animate-pulse"></div>
+          <span class="text-xs font-medium uppercase tracking-[.2em] text-slate-400" id="day-label">Сегодняшний праздник</span>
+        </div>
+        <h2 class="text-3xl font-serif font-bold text-slate-100 mb-3 leading-tight" id="feast-title">Загрузка...</h2>
+        <p class="text-slate-400 text-sm leading-relaxed mb-4 max-w-[90%]" id="feast-note"></p>
+        <div class="flex items-center gap-3 flex-wrap mb-5">
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20">
+            <span class="material-symbols-outlined text-primary text-sm">restaurant</span>
+            <span class="text-primary text-xs font-bold uppercase tracking-wider" id="day-fast">—</span>
+          </div>
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800 border border-slate-700">
+            <span class="material-symbols-outlined text-slate-300 text-sm">music_note</span>
+            <span class="text-slate-300 text-xs font-medium" id="day-tone">—</span>
+          </div>
+          <div class="flex items-center gap-2 px-3 py-1.5 rounded-full border border-slate-700" id="day-color-badge">
+            <span class="size-2.5 rounded-full" id="day-color-dot"></span>
+            <span class="text-slate-300 text-xs font-medium" id="day-color-text">—</span>
+          </div>
+          <button onclick="shareWithRegent(event)" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/20 hover:bg-primary/20 transition-colors">
+            <span class="material-symbols-outlined text-primary text-sm">share</span>
+            <span class="text-primary text-xs font-bold uppercase tracking-wider">Регенту</span>
+          </button>
+        </div>
+        <!-- Readings summary block -->
+        <div class="border-t border-slate-700/60 pt-4">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-1.5">
+              <span class="material-symbols-outlined text-primary text-base">menu_book</span>
+              <p class="text-xs font-bold uppercase tracking-widest text-slate-400" id="home-readings-title">Чтения дня</p>
+            </div>
+            <button id="home-copy-btn" onclick="copyHomeReadings(event)" class="flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-slate-800 rounded-lg hover:bg-slate-700 active:scale-95 transition-all duration-200">
+              <span class="material-symbols-outlined text-slate-400" style="font-size:14px">content_copy</span>
+              <span class="text-slate-300">Копировать</span>
+            </button>
+          </div>
+          <p id="readings-text" class="text-slate-300 text-sm font-serif leading-relaxed"></p>
+          <p id="readings-note" class="text-slate-500 text-xs mt-2 italic"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Action cards -->
+  <section class="grid grid-cols-1 gap-3">
+    <button onclick="showScreen('screen-readings')" class="flex items-center justify-between p-5 rounded-xl bg-white dark:bg-surf-dark border border-slate-200 dark:border-slate-800 hover:border-primary/50 transition-all group active:scale-[.98]">
+      <div class="flex items-center gap-4">
+        <div class="size-12 rounded-lg bg-accent-blue/20 dark:bg-slate-800 flex items-center justify-center group-hover:bg-primary/20 transition-colors">
+          <span class="material-symbols-outlined text-primary">menu_book</span>
+        </div>
+        <div class="text-left">
+          <p class="text-base font-bold">Чтения дня</p>
+          <p class="text-xs text-slate-500">Апостол и Евангелие</p>
+        </div>
+      </div>
+      <span class="material-symbols-outlined text-slate-500">chevron_right</span>
+    </button>
+
+    <button onclick="showScreen('screen-sermon')" class="flex items-center justify-between p-5 rounded-xl bg-white dark:bg-surf-dark border border-slate-200 dark:border-slate-800 hover:border-primary/50 transition-all group active:scale-[.98]">
+      <div class="flex items-center gap-4">
+        <div class="size-12 rounded-lg bg-accent-blue/20 dark:bg-slate-800 flex items-center justify-center group-hover:bg-primary/20 transition-colors">
+          <span class="material-symbols-outlined text-primary">edit_note</span>
+        </div>
+        <div class="text-left">
+          <p class="text-base font-bold">Помощник проповеди</p>
+          <p class="text-xs text-slate-500">Темы и святоотеческие толкования</p>
+        </div>
+      </div>
+      <span class="material-symbols-outlined text-slate-500">chevron_right</span>
+    </button>
+
+    <button onclick="showScreen('screen-trebnick')" class="flex items-center justify-between p-5 rounded-xl bg-white dark:bg-surf-dark border border-slate-200 dark:border-slate-800 hover:border-primary/50 transition-all group active:scale-[.98]">
+      <div class="flex items-center gap-4">
+        <div class="size-12 rounded-lg bg-accent-blue/20 dark:bg-slate-800 flex items-center justify-center group-hover:bg-primary/20 transition-colors">
+          <span class="material-symbols-outlined text-primary">account_balance</span>
+        </div>
+        <div class="text-left">
+          <p class="text-base font-bold">Требник</p>
+          <p class="text-xs text-slate-500">Требы и чинопоследования</p>
+        </div>
+      </div>
+      <span class="material-symbols-outlined text-slate-500">chevron_right</span>
+    </button>
+
+    <button onclick="showScreen('screen-library')" class="flex items-center justify-between p-5 rounded-xl bg-white dark:bg-surf-dark border border-slate-200 dark:border-slate-800 hover:border-primary/50 transition-all group active:scale-[.98]">
+      <div class="flex items-center gap-4">
+        <div class="size-12 rounded-lg bg-accent-blue/20 dark:bg-slate-800 flex items-center justify-center group-hover:bg-primary/20 transition-colors">
+          <span class="material-symbols-outlined text-primary">library_books</span>
+        </div>
+        <div class="text-left">
+          <p class="text-base font-bold">Библиотека проповедей</p>
+          <p class="text-xs text-slate-500">Личный архив</p>
+        </div>
+      </div>
+      <span class="material-symbols-outlined text-slate-500">chevron_right</span>
+    </button>
+  </section>
+
+  <!-- Saints of the day -->
+  <section>
+    <div class="flex items-center gap-2 mb-3">
+      <span class="material-symbols-outlined text-primary text-lg">auto_awesome</span>
+      <h3 class="text-sm font-bold uppercase tracking-widest text-slate-500">Святые дня</h3>
+    </div>
+    <div class="space-y-2" id="saints-list"></div>
+  </section>
+</main>
+
+<!-- FAB -->
+<button onclick="showAmbon()" class="fixed bottom-24 right-5 size-16 rounded-full bg-primary shadow-xl shadow-primary/30 flex flex-col items-center justify-center active:scale-95 transition-transform fab-pulse z-40">
+  <span class="material-symbols-outlined text-bg-dark text-3xl" style="font-variation-settings:'FILL' 1">bolt</span>
+  <span class="text-[8px] font-bold text-bg-dark uppercase leading-none mt-0.5">Служба</span>
+</button>
+
+<!-- Bottom nav -->
+<nav class="sticky bottom-0 w-full border-t border-slate-200 dark:border-slate-800 bg-bg-light/90 dark:bg-bg-dark/90 backdrop-blur-lg px-4 pb-6 pt-2 flex-shrink-0 z-30">
+  <div class="flex justify-between items-center max-w-md mx-auto">
+    <a class="flex flex-col items-center gap-0.5 text-primary" href="#" onclick="showScreen('screen-home')">
+      <span class="material-symbols-outlined" style="font-variation-settings:'FILL' 1">home</span>
+      <span class="text-[10px] font-medium">Главная</span>
+    </a>
+    <a class="flex flex-col items-center gap-0.5 text-slate-500" href="#" onclick="showScreen('screen-calendar')">
+      <span class="material-symbols-outlined">calendar_month</span>
+      <span class="text-[10px] font-medium">Календарь</span>
+    </a>
+    <a class="flex flex-col items-center gap-0.5 text-slate-500" href="#" onclick="showScreen('screen-library')">
+      <span class="material-symbols-outlined">library_books</span>
+      <span class="text-[10px] font-medium">Библиотека</span>
+    </a>
+    <a class="flex flex-col items-center gap-0.5 text-slate-500" href="#" onclick="showScreen('screen-settings')">
+      <span class="material-symbols-outlined">settings</span>
+      <span class="text-[10px] font-medium">Настройки</span>
+    </a>
+  </div>
+</nav>
+</div>
+<!-- END HOME -->
+
+<!-- ═══════════════ SCREEN: READINGS ═══════════════ -->
+<div id="screen-readings" class="screen">
+<header class="flex items-center gap-3 p-4 pt-8 flex-shrink-0">
+  <button onclick="goBack()" class="size-9 rounded-full bg-slate-800 flex items-center justify-center active:scale-90 transition-transform">
+    <span class="material-symbols-outlined text-slate-300">arrow_back</span>
+  </button>
+  <div>
+    <h2 class="font-bold text-lg leading-tight">Чтения дня</h2>
+    <p class="text-xs text-slate-500" id="readings-date">9 марта 2026</p>
+  </div>
+  <button onclick="showAmbon()" class="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/30 active:scale-95 transition-transform">
+    <span class="material-symbols-outlined text-primary text-sm">visibility</span>
+    <span class="text-primary text-xs font-bold">Амвон</span>
+  </button>
+</header>
+
+<div class="flex gap-2 px-4 mb-4 flex-shrink-0">
+  <button id="tab-cs" onclick="setReadingTab('cs')" class="flex-1 py-2 rounded-lg text-sm font-bold bg-primary text-bg-dark transition-colors">Церковнославянский</button>
+  <button id="tab-ru" onclick="setReadingTab('ru')" class="flex-1 py-2 rounded-lg text-sm font-medium bg-slate-800 text-slate-400 transition-colors">Русский</button>
+</div>
+
+<main class="flex-1 overflow-y-auto no-scrollbar px-4 pb-24 space-y-6">
+  <section>
+    <div class="flex items-center gap-2 mb-3">
+      <span class="material-symbols-outlined text-primary text-lg">menu_book</span>
+      <h3 class="text-sm font-bold uppercase tracking-widest text-slate-500">Апостол</h3>
+      <span class="text-xs text-slate-600 ml-1 font-serif" id="apostle-ref">Деян 1:1–8</span>
+      <button id="copy-apostle" onclick="copyText(this,'apostle-text')" class="ml-auto flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-slate-800 rounded-lg hover:bg-slate-700 active:scale-95 transition-all duration-200">
+        <span class="material-symbols-outlined text-slate-400" style="font-size:15px">content_copy</span>
+        <span class="text-slate-300">Копировать</span>
+      </button>
+    </div>
+    <div class="rounded-xl bg-surf-dark border border-slate-800 p-5">
+      <div id="apostle-text" class="cs-text leading-loose"></div>
+    </div>
+  </section>
+  <section>
+    <div class="flex items-center gap-2 mb-3">
+      <span class="material-symbols-outlined text-primary text-lg" style="font-variation-settings:'FILL' 1">auto_stories</span>
+      <h3 class="text-sm font-bold uppercase tracking-widest text-slate-500">Евангелие</h3>
+      <span class="text-xs text-slate-600 ml-1 font-serif" id="gospel-ref">Ин 1:1–17</span>
+      <button id="copy-gospel" onclick="copyText(this,'gospel-text')" class="ml-auto flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium bg-slate-800 rounded-lg hover:bg-slate-700 active:scale-95 transition-all duration-200">
+        <span class="material-symbols-outlined text-slate-400" style="font-size:15px">content_copy</span>
+        <span class="text-slate-300">Копировать</span>
+      </button>
+    </div>
+    <div class="rounded-xl bg-surf-dark border border-slate-800 p-5">
+      <div id="gospel-text" class="cs-text leading-loose"></div>
+    </div>
+  </section>
+  <section>
+    <div class="flex items-center gap-2 mb-3">
+      <span class="material-symbols-outlined text-primary text-lg">format_quote</span>
+      <h3 class="text-sm font-bold uppercase tracking-widest text-slate-500">Толкование</h3>
+    </div>
+    <div class="rounded-xl bg-primary/5 border border-primary/20 p-5">
+      <p class="text-slate-300 text-sm leading-relaxed italic" id="commentary-text"></p>
+      <p class="text-primary text-xs font-bold mt-3" id="commentary-author"></p>
+    </div>
+  </section>
+  <div class="pb-4 flex justify-center">
+    <button onclick="showScreen('screen-sermon')" class="flex items-center gap-2 px-6 py-3 rounded-full bg-primary text-bg-dark font-bold active:scale-95 transition-transform shadow-lg shadow-primary/30">
+      <span class="material-symbols-outlined text-lg">edit_note</span>
+      Составить план проповеди
+    </button>
+  </div>
+</main>
+</div>
+<!-- END READINGS -->
+
+<!-- ═══════════════ SCREEN: SERMON ASSISTANT ═══════════════ -->
+<div id="screen-sermon" class="screen">
+<header class="flex items-center gap-3 p-4 pt-8 flex-shrink-0">
+  <button onclick="goBack()" class="size-9 rounded-full bg-slate-800 flex items-center justify-center active:scale-90 transition-transform">
+    <span class="material-symbols-outlined text-slate-300">arrow_back</span>
+  </button>
+  <div>
+    <h2 class="font-bold text-lg leading-tight">Помощник проповеди</h2>
+    <p class="text-xs text-slate-500">Гомилетика и план слова</p>
+  </div>
+  <div class="ml-auto flex items-center gap-2">
+    <button onclick="showSermonAmbon()" id="sermon-ambon-btn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/30 active:scale-95 transition-transform hidden">
+      <span class="material-symbols-outlined text-primary text-sm">visibility</span>
+      <span class="text-primary text-xs font-bold">Амвон</span>
+    </button>
+    <button onclick="saveSermon()" id="save-sermon-btn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/10 border border-primary/30 active:scale-95 transition-transform opacity-50" disabled>
+      <span class="material-symbols-outlined text-primary text-sm">save</span>
+      <span class="text-primary text-xs font-bold">Сохранить</span>
+    </button>
+  </div>
+</header>
+
+<main class="flex-1 overflow-y-auto no-scrollbar px-4 pb-24 space-y-4">
+  <!-- Gospel context -->
+  <div class="rounded-xl bg-primary/5 border border-primary/20 p-4">
+    <p class="text-xs font-bold uppercase tracking-widest text-primary mb-1">Евангельское зачало</p>
+    <p class="text-slate-300 text-sm font-serif italic" id="sermon-gospel-ref">Ин 1:1–17 — В начале было Слово...</p>
+  </div>
+
+  <!-- Generate button -->
+  <div id="sermon-generate-area">
+    <div class="rounded-xl bg-surf-dark border border-slate-800 p-5 text-center">
+      <span class="material-symbols-outlined text-primary text-4xl mb-2 block">auto_fix_high</span>
+      <p class="text-slate-400 text-sm mb-6">ИИ составит план проповеди на основе чтений дня и выбранной темы</p>
+      
+      <div class="space-y-4 text-left mb-6">
+        <div>
+          <label class="text-xs text-slate-500 uppercase tracking-widest block mb-2">Основная тема</label>
+          <input id="sermon-topic" type="text" list="topic-suggestions" placeholder="Например: Прощение, Любовь к ближнему..." class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-sm text-slate-200 placeholder-slate-600 focus:outline-none focus:border-primary/60" />
+          <datalist id="topic-suggestions">
+            <option value="Прощение">
+            <option value="Любовь к ближнему">
+            <option value="Покаяние">
+            <option value="Смирение">
+            <option value="Милосердие">
+          </datalist>
+        </div>
+        <div>
+          <label class="text-xs text-slate-500 uppercase tracking-widest block mb-2">Дополнительные мысли (необязательно)</label>
+          <textarea id="sermon-notes" placeholder="Ваши личные наблюдения или акценты..." class="w-full bg-slate-900 border border-slate-700 rounded-lg p-3 text-sm text-slate-200 placeholder-slate-600 resize-none focus:outline-none focus:border-primary/60" rows="2"></textarea>
+        </div>
+      </div>
+
+      <button onclick="generateSermon()" class="flex items-center gap-2 mx-auto px-6 py-3 rounded-full bg-primary text-bg-dark font-bold active:scale-95 transition-transform shadow-lg shadow-primary/30">
+        <span class="material-symbols-outlined">auto_awesome</span>
+        Сгенерировать план
+      </button>
+    </div>
+  </div>
+
+  <!-- Generated plan -->
+  <div id="sermon-result-area" class="hidden space-y-4">
+    <div id="sermon-plan" class="space-y-3"></div>
+    <div class="flex gap-2">
+      <button onclick="copyFullSermon(event)" class="flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 font-bold active:scale-95 transition-transform">
+        <span class="material-symbols-outlined text-lg">content_copy</span>
+        Копировать всё
+      </button>
+      <button onclick="initSermon()" class="px-4 py-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 active:scale-95 transition-transform">
+        <span class="material-symbols-outlined text-lg">refresh</span>
+      </button>
+    </div>
+  </div>
+</main>
+</div>
+<!-- END SERMON -->
+
+<!-- ═══════════════ SCREEN: TREBNICK ═══════════════ -->
+<div id="screen-trebnick" class="screen">
+<header class="flex items-center gap-3 p-4 pt-8 flex-shrink-0">
+  <button onclick="goBack()" class="size-9 rounded-full bg-slate-800 flex items-center justify-center active:scale-90 transition-transform">
+    <span class="material-symbols-outlined text-slate-300">arrow_back</span>
+  </button>
+  <div>
+    <h2 class="font-bold text-lg">Требник</h2>
+    <p class="text-xs text-slate-500">Краткие чины и молитвы</p>
+  </div>
+</header>
+<div class="px-4 mb-4 flex-shrink-0">
+  <div class="flex items-center gap-2 bg-surf-dark border border-slate-800 rounded-xl px-4 py-2.5">
+    <span class="material-symbols-outlined text-slate-500">search</span>
+    <input id="trebnick-search" oninput="renderTrebnick()" placeholder="Поиск молитвы..." class="flex-1 bg-transparent text-sm placeholder-slate-600 outline-none text-slate-200"/>
+  </div>
+</div>
+<main class="flex-1 overflow-y-auto no-scrollbar px-4 pb-24 space-y-3">
+  <div id="trebnick-list"></div>
+</main>
+</div>
+<!-- END TREBNICK -->
+
+<!-- ═══════════════ SCREEN: CALENDAR ═══════════════ -->
+<div id="screen-calendar" class="screen">
+<header class="flex items-center gap-3 p-4 pt-8 flex-shrink-0">
+  <button onclick="goBack()" class="size-9 rounded-full bg-slate-800 flex items-center justify-center"><span class="material-symbols-outlined text-slate-300">arrow_back</span></button>
+  <div>
+    <h2 class="font-bold text-lg">Литургический календарь</h2>
+    <p class="text-xs text-slate-500 flex items-center gap-1"><span id="cal-month-label">Март 2026</span></p>
+  </div>
+  <div class="ml-auto flex gap-2">
+    <button onclick="calNav(-1)" class="size-9 rounded-full bg-slate-800 flex items-center justify-center"><span class="material-symbols-outlined text-slate-300">chevron_left</span></button>
+    <button onclick="calNav(1)" class="size-9 rounded-full bg-slate-800 flex items-center justify-center"><span class="material-symbols-outlined text-slate-300">chevron_right</span></button>
+  </div>
+</header>
+<div class="grid grid-cols-7 text-center text-xs font-bold uppercase tracking-widest px-4 mb-2 flex-shrink-0">
+  <span class="text-slate-500">Пн</span><span class="text-slate-500">Вт</span><span class="text-slate-500">Ср</span><span class="text-slate-500">Чт</span><span class="text-slate-500">Пт</span><span class="text-accent-red">Сб</span><span class="text-accent-red">Вс</span>
+</div>
+<div id="cal-grid" class="grid grid-cols-7 gap-1 px-4 mb-4 flex-shrink-0"></div>
+<div id="cal-day-detail" class="flex-1 overflow-y-auto no-scrollbar px-4 pb-8"></div>
+</div>
+<!-- END CALENDAR -->
+
+<!-- ═══════════════ SCREEN: LIBRARY ═══════════════ -->
+<div id="screen-library" class="screen">
+<header class="flex items-center gap-3 p-4 pt-8 flex-shrink-0">
+  <button onclick="goBack()" class="size-9 rounded-full bg-slate-800 flex items-center justify-center"><span class="material-symbols-outlined text-slate-300">arrow_back</span></button>
+  <div><h2 class="font-bold text-lg">Библиотека проповедей</h2><p class="text-xs text-slate-500">Личный архив</p></div>
+</header>
+<div class="px-4 mb-4 flex-shrink-0">
+  <div class="flex items-center gap-2 bg-surf-dark border border-slate-800 rounded-xl px-4 py-2.5">
+    <span class="material-symbols-outlined text-slate-500">search</span>
+    <input id="lib-search" oninput="renderLibrary()" placeholder="Поиск по архиву..." class="flex-1 bg-transparent text-sm placeholder-slate-600 outline-none text-slate-200"/>
+  </div>
+</div>
+<main class="flex-1 overflow-y-auto no-scrollbar px-4 pb-8">
+  <div id="library-list" class="space-y-3"></div>
+  <p id="library-empty" class="text-center text-slate-500 text-sm mt-16 hidden">Архив пуст. Сохраните вашу первую проповедь.</p>
+</main>
+</div>
+<!-- END LIBRARY -->
+
+<!-- ═══════════════ SCREEN: SETTINGS ═══════════════ -->
+<div id="screen-settings" class="screen">
+<header class="flex items-center gap-3 p-4 pt-8 flex-shrink-0">
+  <button onclick="goBack()" class="size-9 rounded-full bg-slate-800 flex items-center justify-center"><span class="material-symbols-outlined text-slate-300">arrow_back</span></button>
+  <div><h2 class="font-bold text-lg">Настройки</h2><p class="text-xs text-slate-500">Personalization</p></div>
+</header>
+<main class="flex-1 overflow-y-auto no-scrollbar px-4 pb-8 space-y-6">
+  <section>
+    <p class="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">Внешний вид</p>
+    <div class="rounded-xl bg-surf-dark border border-slate-800 overflow-hidden divide-y divide-slate-800">
+      <div class="flex items-center justify-between p-4">
+        <div class="flex items-center gap-3"><span class="material-symbols-outlined text-primary">dark_mode</span><span class="text-sm font-medium">Тёмная тема</span></div>
+        <button onclick="toggleTheme()" id="theme-toggle" class="w-12 h-6 rounded-full bg-primary relative transition-colors"><span class="absolute top-0.5 right-0.5 size-5 rounded-full bg-bg-dark transition-transform"></span></button>
+      </div>
+      <div class="flex items-center justify-between p-4">
+        <div class="flex items-center gap-3"><span class="material-symbols-outlined text-primary">format_size</span><span class="text-sm font-medium">Шрифт (Интерфейс)</span></div>
+        <div class="flex items-center gap-3">
+          <button onclick="setFontSize(-1)" class="size-8 rounded-full bg-slate-700 flex items-center justify-center text-xl font-bold text-slate-300 active:scale-90">−</button>
+          <span id="font-size-label" class="text-sm font-bold text-primary w-8 text-center">16</span>
+          <button onclick="setFontSize(1)" class="size-8 rounded-full bg-slate-700 flex items-center justify-center text-xl font-bold text-slate-300 active:scale-90">+</button>
+        </div>
+      </div>
+      <div class="p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3"><span class="material-symbols-outlined text-primary">visibility</span><span class="text-sm font-medium">Шрифт (Амвон)</span></div>
+          <span id="ambon-size-label" class="text-sm font-bold text-primary">24px</span>
+        </div>
+        <input type="range" min="16" max="42" value="24" id="ambon-font-slider" oninput="setAmbonFontSize(this.value)" class="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-primary" />
+      </div>
+    </div>
+  </section>
+  <section>
+    <p class="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">ИИ-интеграция</p>
+    <div class="rounded-xl bg-surf-dark border border-slate-800 overflow-hidden divide-y divide-slate-800">
+      <div class="p-4">
+        <label class="text-sm font-medium block mb-2">API-ключ (OpenAI / Claude)</label>
+        <input id="api-key-input" type="password" placeholder="sk-..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-600 outline-none focus:border-primary/60"/>
+        <button onclick="saveApiKey()" class="mt-2 px-4 py-1.5 rounded-lg bg-primary text-bg-dark text-xs font-bold active:scale-95 transition-transform">Сохранить</button>
+      </div>
+    </div>
+  </section>
+  <section>
+    <p class="text-xs font-bold uppercase tracking-widest text-slate-500 mb-3">О приложении</p>
+    <div class="rounded-xl bg-surf-dark border border-slate-800 p-4 text-center">
+      <span class="material-symbols-outlined text-primary text-4xl block mb-2" style="font-variation-settings:'FILL' 1">church</span>
+      <p class="font-serif font-bold text-xl text-primary mb-1">Liturgy Assistant</p>
+      <p class="text-slate-500 text-xs">Версия 1.0 MVP · Offline-first</p>
+      <p class="text-slate-600 text-xs mt-2">Для священнослужителей Православной Церкви</p>
+    </div>
+  </section>
+</main>
+</div>
+<!-- END SETTINGS -->
+
+<!-- ═══════════════ AMBON MODE OVERLAY ═══════════════ -->
+<div id="ambon-mode" class="fixed inset-0 z-50 flex-col items-center justify-center p-8 active" style="background-color:#000000; display:none;">
+  <!-- Navigation Zones -->
+  <div class="absolute inset-y-0 left-0 w-1/4 z-10 cursor-pointer" onclick="prevAmbonSection()"></div>
+  <div class="absolute inset-y-0 right-0 w-1/4 z-10 cursor-pointer" onclick="nextAmbonSection()"></div>
+  
+  <div class="absolute top-6 right-6 z-20">
+    <button onclick="hideAmbon()" class="size-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center active:scale-90 transition-transform">
+      <span class="material-symbols-outlined text-white/40 text-xl">close</span>
+    </button>
+  </div>
+  
+  <div class="relative z-0 text-center w-full max-w-2xl pointer-events-none">
+    <p class="text-white/30 text-xs uppercase tracking-[0.3em] mb-6" id="ambon-section-label">Евангелие</p>
+    <div id="ambon-content" class="text-white leading-[1.6] font-serif select-none" style="font-size:clamp(1.8rem,7vw,3.2rem)"></div>
+    <div class="flex gap-2 justify-center mt-12" id="ambon-dots"></div>
+  </div>
+
+  <div class="absolute bottom-8 text-white/10 text-[10px] uppercase tracking-widest pointer-events-none">
+    Нажмите на края экрана для перелистывания
+  </div>
+</div>
+<script>
+// ─── LITURGICAL DATA (dailyData) ──────────────────────────────────────────
+// Новый формат (Phase 2)
+const dailyDataNew = {
+  "2026-03-09": {
+    title: "Понедельник 1-й седмицы Великого поста",
+    liturgics: { color:"black", tone:"-", fasting:{ level:3, description:"Великий пост. Сухоядение." } },
+    readings: { title:"Чтения на Вечерне", text:"Быт. 1:1–13; Притч. 1:1–20.", link:"Читать полное зачало..." },
+    note:"Начало Великого поста. Великое повечерие с чтением Великого канона св. Андрея Критского."
+  },
+  "2026-03-10": {
+    title: "Вторник 1-й седмицы Великого поста",
+    liturgics: { color:"black", tone:"-", fasting:{ level:3, description:"Великий пост. Сухоядение." } },
+    readings: { title:"Чтения на Вечерне", text:"Быт. 1:14–23; Притч. 1:20–33.", link:"Читать полное зачало..." },
+    note:"Второе Великое повечерие. Продолжение Великого канона."
+  },
+  "2026-03-11": {
+    title: "Среда 1-й седмицы Великого поста",
+    liturgics: { color:"black", tone:"-", fasting:{ level:3, description:"Великий пост. Сухоядение." } },
+    readings: { title:"Чтения на Вечерне", text:"Быт. 1:24–2:3; Притч. 2:1–22.", link:"Читать полное зачало..." },
+    note:"Литургия Преждеосвященных Даров."
+  }
+};
+
+// Расширенный формат (Phase 1, 12 дней)
+const dailyData = {
+  "2026-03-09": {
+    title:"Неделя сыропустная",label:"Воспоминание Адамова изгнания",
+    desc:"Прощёное воскресенье. Заговенье на Великий пост. Вечером — чин прощения.",
+    color:"gold",tone:6,fast:"Масло и вино",color_dot:"bg-yellow-400",color_text:"Золотой",
+    readings:{
+      apostle:{ref:"Рим 13:11–14:4",cs:"Брaтіе, нощь прейде, а день прибли́жися: отложи́мъ убо дела тeмная, и облечемся во оружіе свeта.",ru:"Братия, ночь прошла, а день приблизился: итак отвергнем дела тьмы и облечемся в оружие света."},
+      gospel:{ref:"Мф 6:14–21",cs:"Рeче Господь: аще бо отпустите человeкомъ согрешeния ихъ, отпустит и вaмъ Отeцъ вашъ Небeсный.",ru:"Если вы будете прощать людям согрешения их, то простит и вам Отец ваш Небесный."},
+      commentary:{text:"Пост есть дар Божий, врачевство от греха. Постящийся должен прежде простить всем обидевшим его.",author:"Свт. Иоанн Златоуст"}},
+    saints:[{name:"Прп. Пафнутий и дочь его Евфросиния",life:"Инок египетский, его дочь Евфросиния приняла монашество."},
+            {name:"Мч. Иоанн Казанский",life:"Пострадал за православную веру во времена татарского ига."}]},
+  "2026-03-10": {
+    title:"Понедельник 1-й седмицы",label:"Начало Великого поста",
+    desc:"Первый день Четыредесятницы. Великое повечерие с каноном прп. Андрея Критского.",
+    color:"black",tone:6,fast:"Сухоядение",color_dot:"bg-slate-600",color_text:"Чёрный",
+    readings:{
+      apostle:{ref:"Ис 1:1–20",cs:"Слы́шите, небеса, и внуши́, земле́, я́ко Госпо́дь возглаго́ла.",ru:"Слушайте, небеса, и внимай, земля, потому что Господь говорит."},
+      gospel:{ref:"Мк 2:1–12",cs:"Прихо́дятъ к Нему́ съ разсла́бленнымъ.",ru:"Принесли к Нему расслабленного."},
+      commentary:{text:"Пост — время покаяния. Церковь призывает не к внешнему воздержанию, но к очищению сердца.",author:"Свт. Феофан Затворник"}},
+    saints:[{name:"Прор. Анания",life:"Один из трёх отроков, брошенных в огненную печь при Навуходоносоре."}]},
+  "2026-03-11": {
+    title:"Вторник 1-й седмицы",label:"Великий пост",
+    desc:"Великое повечерие. Продолжение чтения канона прп. Андрея Критского.",
+    color:"black",tone:6,fast:"Сухоядение",color_dot:"bg-slate-600",color_text:"Чёрный",
+    readings:{
+      apostle:{ref:"Ис 2:3–11",cs:"Прии́дите, взы́дем на го́ру Госпо́дню.",ru:"Придите, взойдём на гору Господню."},
+      gospel:{ref:"Мк 2:14–17",cs:"Ви́де Левги́я Алфе́ева, седя́ща у мытни́цы.",ru:"Увидел Левия, сидящего у сбора пошлин."},
+      commentary:{text:"Господь пришёл призвать грешников к покаянию. Пост — время осознать немощь и воззвать к Богу.",author:"Бл. Феофилакт Болгарский"}},
+    saints:[{name:"Свт. Евстафий Антиохийский",life:"Епископ Антиохийский, борец с арианством в IV веке."}]},
+  "2026-03-12": {
+    title:"Среда 1-й седмицы",label:"Великий пост",
+    desc:"Литургия Преждеосвящённых Даров. Чтение Великого канона Андрея Критского.",
+    color:"black",tone:6,fast:"Сухоядение",color_dot:"bg-slate-600",color_text:"Чёрный",
+    readings:{
+      apostle:{ref:"Ис 3:1–14",cs:"Се бо, Влады́ка, Госпо́дь Саваóф вози́метъ от Иерусали́ма.",ru:"Вот Господь отнимет от Иерусалима подпору и опору."},
+      gospel:{ref:"Мк 2:18–22",cs:"По чесо́му учени́цы Иоа́нновы постя́тся?",ru:"Почему ученики Иоанна постятся, а Твои — нет?"},
+      commentary:{text:"Новое вино требует новых мехов — обновлённого сердца. Пост приуготовляет душу к принятию благодати.",author:"Свт. Феофилакт Болгарский"}},
+    saints:[{name:"Прп. Феофан Исповедник",life:"Игумен горы Сигрианской, пострадал за иконопочитание."}]},
+  "2026-03-13": {
+    title:"Четверг 1-й седмицы",label:"Великий пост",
+    desc:"Завершение чтения Великого канона прп. Андрея Критского. Литургия Преждеосвящённых Даров.",
+    color:"black",tone:6,fast:"Сухоядение",color_dot:"bg-slate-600",color_text:"Чёрный",
+    readings:{
+      apostle:{ref:"Ис 4:2–5:7",cs:"В то́й день просія́етъ Богъ.",ru:"В тот день отрасль Господа явится в красоте."},
+      gospel:{ref:"Мк 2:23–3:5",cs:"Иде́ Иису́съ въ суббо́ту сквозе́ се́яния.",ru:"В субботу проходил Он засеянными полями."},
+      commentary:{text:"Суббота для человека. Так и пост — для нашего спасения, а не ради внешних правил.",author:"Свт. Иоанн Златоуст"}},
+    saints:[{name:"Прп. Иоанн Кассиан Римлянин",life:"Основатель западного монашества, ученик египетских отцов."}]},
+  "2026-03-14": {
+    title:"Пятница 1-й седмицы",label:"Память вмч. Феодора Тирона",
+    desc:"Литургия Преждеосвящённых Даров. На вечерне — акафист вмч. Феодору и освящение колива.",
+    color:"black",tone:6,fast:"Сухоядение",color_dot:"bg-slate-600",color_text:"Чёрный",
+    readings:{
+      apostle:{ref:"Ис 5:7–16",cs:"Вино́градъ бо Го́спода до́мъ Изра́илевъ е́сть.",ru:"Виноград Господа — дом Израилев."},
+      gospel:{ref:"Мк 3:6–12",cs:"Совeт сотвори́ша на Него́.",ru:"Составили совещание против Него."},
+      commentary:{text:"Феодор Тирон явился епископу и повелел приготовить коливо. Чудо поста и заступничества святых.",author:"Прп. Никодим Святогорец"}},
+    saints:[{name:"Вмч. Феодор Тирон",life:"Воин-мученик, пострадал ок. 306 г. Особо чтится в 1-ю пятницу Великого поста."}]},
+  "2026-03-15": {
+    title:"Суббота 1-й седмицы",label:"Память вмч. Феодора Тирона",
+    desc:"Литургия св. Иоанна Златоуста. 1-я Вселенская суббота поминовения усопших.",
+    color:"red",tone:6,fast:"Масло и вино",color_dot:"bg-red-600",color_text:"Красный",
+    readings:{
+      apostle:{ref:"2 Тим 2:1–10",cs:"Ты убо страждй, я́ко до́брый во́инъ.",ru:"Переноси страдания, как добрый воин Иисуса Христа."},
+      gospel:{ref:"Ин 15:17–16:2",cs:"Сiя заповeдую вaмъ, да лю́бите другъ дру́га.",ru:"Сие заповедую вам, да любите друг друга."},
+      commentary:{text:"Любовь к ближнему и готовность пострадать за истину — плоды поста, угодные Богу.",author:"Свт. Иоанн Златоуст"}},
+    saints:[{name:"Вмч. Феодор Тирон",life:"Претерпел огонь и усечение мечом ок. 306 г."}]},
+  "2026-03-16": {
+    title:"Торжество Православия",label:"Неделя 1-я Великого поста",
+    desc:"Торжество Православия. Соборное богослужение, крестный ход с иконами.",
+    color:"gold",tone:5,fast:"Масло и вино",color_dot:"bg-yellow-400",color_text:"Золотой",
+    readings:{
+      apostle:{ref:"Евр 11:24–26, 32–40",cs:"Ве́рою Моисе́й отве́ржеся нарица́тися сынъ фарао́новы.",ru:"Верою Моисей отказался называться сыном дочери фараона."},
+      gospel:{ref:"Ин 1:43–51",cs:"На́здавтра восхоте́ изы́ти Иису́съ въ Галиле́ю.",ru:"На другой день Иисус восхотел идти в Галилею."},
+      commentary:{text:"Торжество Православия — победа над ересью. Истинный православный тот, кто живёт по Евангелию.",author:"Свт. Филарет Московский"}},
+    saints:[{name:"Прп. Феодор Освящённый",life:"Ученик прп. Пахомия Великого, настоятель Тавеннисийского монастыря."}]},
+  "2026-03-17": {
+    title:"Понедельник 2-й седмицы",label:"Великий пост",
+    desc:"Великое повечерие. Литургия Преждеосвящённых Даров.",
+    color:"black",tone:5,fast:"Сухоядение",color_dot:"bg-slate-600",color_text:"Чёрный",
+    readings:{
+      apostle:{ref:"Ис 7:1–14",cs:"Проси́ себe зна́меніе от Го́спода Бо́га твоего́.",ru:"Проси себе знамения у Господа Бога твоего."},
+      gospel:{ref:"Мк 4:1–9",cs:"Се, изы́де се́яй сe яти.",ru:"Вышел сеятель сеять."},
+      commentary:{text:"Слово Божие — семя. Сердце постящегося — вспаханная почва. Пост приготовляет душу к принятию Слова.",author:"Прп. Ефрем Сирин"}},
+    saints:[{name:"Прп. Герасим Иорданский",life:"Основал обитель близ Иордана, приручил льва."}]},
+  "2026-03-18": {
+    title:"Вторник 2-й седмицы",label:"Великий пост",
+    desc:"Литургия Преждеосвящённых Даров. Великое повечерие.",
+    color:"black",tone:5,fast:"Сухоядение",color_dot:"bg-slate-600",color_text:"Чёрный",
+    readings:{
+      apostle:{ref:"Ис 8:1–13",cs:"Ска́зано ми бы́сть: не прилагaйте свиде́тельства.",ru:"Не давайте этому веры."},
+      gospel:{ref:"Мк 4:10–23",cs:"Вaмъ дано е́сть ве́дати та́йны Ца́рствія Бо́жія.",ru:"Вам дано знать тайны Царствия Божия."},
+      commentary:{text:"Свеча не ставится под сосуд. Плоды поста должны быть видны в делах любви.",author:"Свт. Василий Великий"}},
+    saints:[{name:"Свт. Кирилл Иерусалимский",life:"Архиепископ Иерусалимский IV в., автор Огласительных поучений."}]},
+  "2026-03-19": {
+    title:"Среда 2-й седмицы",label:"Великий пост",
+    desc:"Литургия Преждеосвящённых Даров.",
+    color:"black",tone:5,fast:"Сухоядение",color_dot:"bg-slate-600",color_text:"Чёрный",
+    readings:{
+      apostle:{ref:"Ис 9:9–10:4",cs:"Лю́діе не обрати́шася до бію́щаго я́.",ru:"Народ не обращается к Поражающему его."},
+      gospel:{ref:"Мк 4:24–34",cs:"Блюди́те, что слы́шите.",ru:"Смотрите, что слышите."},
+      commentary:{text:"Мера, которой мерите, вам будет отмерено. В посте: сколько жертвуем Богу, столько получаем благодати.",author:"Прп. Макарий Великий"}},
+    saints:[{name:"Мч. Хрисанф и мц. Дария",life:"Христианские супруги, погребены заживо в Риме в III веке."}]},
+  "2026-03-20": {
+    title:"Четверг 2-й седмицы",label:"Великий пост",
+    desc:"Литургия Преждеосвящённых Даров.",
+    color:"black",tone:5,fast:"Сухоядение",color_dot:"bg-slate-600",color_text:"Чёрный",
+    readings:{
+      apostle:{ref:"Ис 10:12–20",cs:"Бу́детъ во вре́мя о́но, егда́ скончaетъ Госпо́дь.",ru:"Совершит Господь дело Своё на горе Сион."},
+      gospel:{ref:"Мк 4:35–41",cs:"Прейде́мъ на о́нъ по́лъ.",ru:"Переправимся на другой берег."},
+      commentary:{text:"«Что вы так боязливы? как у вас нет веры?» Пост учит доверять Богу в любой буре.",author:"Свт. Иоанн Златоуст"}},
+    saints:[{name:"Прмч. Никон и 199 учеников его",life:"Священномученик, пострадавший со 199 учениками на Сицилии ок. 250 г."}]}
+};
+
+// Объединяем новый и расширенный форматы; новый формат имеет приоритет
+const DB = Object.assign({}, dailyData, dailyDataNew);
+
+// ─── updateDashboard(date) — единая точка входа ────────────────────────────
+// Принимает строку 'YYYY-MM-DD' или объект Date
+function updateDashboard(date) {
+  selectedDate = (date instanceof Date) ? date : new Date(date);
+  renderHome();
+}
+
+
+const TREBNICK_DATA = [
+  {title:"Освящение всякой вещи",icon:"category",prayer:`Боже Спасителю наш, Иже пророком Твоим Елиссеем воду солию исцеливый, и Иерихонских жителей чада здрава сотворивый: Сам и ныне Господи, благослови и вещь сию, и вся пользующияся ею здравы сохрани...`},
+  {title:"Молитва о болящих",icon:"healing",prayer:`Владыко Вседержителю, Святый Царю, наказуяй и не умерщвляяй, утверждаяй ниспадающия и возводяй низверженныя, телесныя человеков скорби исправляяй, молимся Тебе, Боже наш, раба Твоего N., немощствующа, посети милостию Твоею...`},
+  {title:"Освящение автомобиля",icon:"directions_car",prayer:`Господи Боже наш, седяй на Херувимех и носяйся на Серафимех, Иже Соломона мудростию одаривый: Сам и ныне, Владыко, благослови колесницу сию и Ангела Твоего ей пристави, да все в ней путешествующии сохранятся силою Твоею...`},
+  {title:"Благодарственная молитва",icon:"sentiment_very_satisfied",prayer:`Господи Иисусе Христе Боже наш, Боже всякаго милосердия и щедрот, Егоже милость безмерна и человеколюбие - неизследимая пучина: мы, раби Твои, со страхом и трепетом Твоему величеству благодарение о Твоих благодеяниих приносим...`},
+  {title:"Лития (краткая)",icon:"church",prayer:`Со святыми упокой, Христе, души раб Твоих, идеже несть болезнь, ни печаль, ни воздыхание, но жизнь бесконечная. Сам Един еси Безсмертный, сотворивый и создавый человека, мы же земнии от земли создахомся, и в землю туюжде пойдем...`}
+];
+
+// ─── STATE ─────────────────────────────────────────────────────────────────
+let currentScreen = 'screen-home';
+let screenHistory = [];
+let readingTab = 'cs';
+let today = new Date('2026-03-09');
+let selectedDate = new Date(today);
+let calYear = today.getFullYear(), calMonth = today.getMonth();
+let ambonSections = [], ambonIdx = 0;
+let fontSize = parseInt(localStorage.getItem('fontSize')||'16');
+let isDark = localStorage.getItem('theme') !== 'light';
+let sermonPlanGenerated = null;
+let ambonFontSize = parseInt(localStorage.getItem('ambonFontSize') || '28');
+
+// ─── THEME ─────────────────────────────────────────────────────────────────
+function applyTheme(){
+  document.documentElement.classList.toggle('dark', isDark);
+  document.documentElement.classList.toggle('light', !isDark);
+}
+function toggleTheme(){
+  isDark = !isDark;
+  localStorage.setItem('theme', isDark ? 'dark' : 'light');
+  applyTheme();
+}
+
+// ─── NAVIGATION ────────────────────────────────────────────────────────────
+function showScreen(id){
+  document.getElementById(currentScreen).classList.remove('active','slide-in');
+  screenHistory.push(currentScreen);
+  currentScreen = id;
+  const el = document.getElementById(id);
+  el.classList.add('active','slide-in');
+  if(id==='screen-readings') renderReadings();
+  if(id==='screen-calendar') renderCalendar();
+  if(id==='screen-library') renderLibrary();
+  if(id==='screen-trebnick') renderTrebnick();
+  if(id==='screen-sermon') initSermon();
+}
+function goBack(){
+  const prev = screenHistory.pop() || 'screen-home';
+  document.getElementById(currentScreen).classList.remove('active','slide-in');
+  currentScreen = prev;
+  document.getElementById(prev).classList.add('active');
+}
+
+// ─── COLOR MAP ─────────────────────────────────────────────────────────────
+const COLOR_MAP = {
+  gold:   { bg:'#1c1b14', border:'rgba(212,175,53,.25)', glow:'rgba(212,175,53,.10)', dot:'bg-yellow-400', label:'Золотой' },
+  black:  { bg:'#0d0d0d', border:'rgba(100,100,100,.20)', glow:'rgba(80,80,80,.06)',   dot:'bg-slate-500',  label:'Чёрный'  },
+  red:    { bg:'#180a0a', border:'rgba(185,28,28,.30)',   glow:'rgba(185,28,28,.10)',  dot:'bg-red-600',    label:'Красный' },
+  white:  { bg:'#1a1a18', border:'rgba(220,220,210,.20)', glow:'rgba(220,220,210,.06)',dot:'bg-slate-200',  label:'Белый'   },
+  green:  { bg:'#0a1510', border:'rgba(34,197,94,.20)',   glow:'rgba(34,197,94,.08)', dot:'bg-green-600',  label:'Зелёный' },
+  purple: { bg:'#120a18', border:'rgba(168,85,247,.20)',  glow:'rgba(168,85,247,.08)',dot:'bg-purple-600', label:'Фиолетовый'},
+};
+
+// ─── HOME ──────────────────────────────────────────────────────────────────
+function getDay(d){ return DB[d.toISOString().slice(0,10)] || Object.values(DB)[0]; }
+
+let _homeReadingsText = ''; // text kept for copy button
+
+function renderHome(){
+  const d = getDay(selectedDate);
+  const c = COLOR_MAP[d.color] || COLOR_MAP.gold;
+
+  // Feast card color
+  const card = document.getElementById('feast-card');
+  card.style.background = c.bg;
+  card.style.borderColor = c.border;
+  document.getElementById('feast-glow').style.background = c.glow;
+
+  // ── TEXT FIELDS — поддержка обоих форматов (old rich / new simple) ────────
+  document.getElementById('day-label').textContent  = d.label || d.liturgics?.fasting?.description?.split('.')[0] || 'Сегодня';
+  document.getElementById('feast-title').textContent = d.title;
+  document.getElementById('feast-note').textContent  = d.desc || d.note || '';
+
+  // ── BADGES ────────────────────────────────────────────────────────────────
+  const fast = d.fast || d.liturgics?.fasting?.description || '—';
+  const tone = d.tone ? 'Глас ' + d.tone + '-й' : (d.liturgics?.tone && d.liturgics.tone !== '-' ? 'Глас ' + d.liturgics.tone : '—');
+  document.getElementById('day-fast').textContent        = fast;
+  document.getElementById('day-tone').textContent        = tone;
+  document.getElementById('day-color-dot').className     = 'size-2.5 rounded-full ' + c.dot;
+  document.getElementById('day-color-text').textContent  = d.color_text || c.label;
+
+  // ── READINGS SUMMARY (id=readings-text) ───────────────────────────────────
+  const readingsTitle = d.readings?.title || 'Чтения дня';
+  let readingsText = '';
+  if (d.readings?.text)         readingsText = d.readings.text;                          // new format
+  else if (d.readings?.apostle) readingsText = d.readings.apostle.ref + ' · ' + d.readings.gospel.ref; // old format
+  const readingsNote = d.readings?.link || '';
+  document.getElementById('home-readings-title').textContent = readingsTitle;
+  document.getElementById('readings-text').textContent       = readingsText;
+  document.getElementById('readings-note').textContent       = readingsNote;
+  _homeReadingsText = [d.title, readingsText, readingsNote, d.note || ''].filter(Boolean).join('\n');
+
+  renderWeekStrip();
+  renderSaints(d);
+}
+
+function handleFeastCardClick(e){
+  // Don't navigate if copy button was clicked
+  if(e.target.closest('#home-copy-btn')) return;
+  showScreen('screen-readings');
+}
+
+function copyHomeReadings(e){
+  e.stopPropagation();
+  const btn = document.getElementById('home-copy-btn') || e.currentTarget;
+  navigator.clipboard.writeText(_homeReadingsText).then(()=>{
+    const icon  = btn.querySelector('.material-symbols-outlined');
+    const label = btn.querySelector('span:last-child');
+    icon.textContent = 'check_circle'; icon.style.color = '#4ade80';
+    label.textContent = 'Скопировано';
+    setTimeout(()=>{ icon.textContent='content_copy'; icon.style.color=''; label.textContent='Копировать'; }, 2000);
+  }).catch(err=>console.error('Clipboard error:',err));
+}
+function renderWeekStrip(){
+  const strip = document.getElementById('week-strip');
+  strip.innerHTML='';
+  const days=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+  const daysFull=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'];
+  const start = new Date(selectedDate); start.setDate(start.getDate()-3);
+  for(let i=0;i<7;i++){
+    const d = new Date(start); d.setDate(d.getDate()+i);
+    const isToday = d.toDateString()===selectedDate.toDateString();
+    const dow = d.getDay(); const isWeekend = dow===0||dow===6;
+    const div = document.createElement('div');
+    div.className = `flex flex-col items-center justify-center min-w-[56px] h-20 rounded-xl cursor-pointer transition-all active:scale-95 ${isToday?'bg-primary shadow-lg shadow-primary/30':'bg-surf-dark dark:bg-surf-dark bg-white border border-slate-200 dark:border-slate-800'}`;
+    div.innerHTML = `<p class="text-[10px] uppercase font-bold tracking-widest ${isToday?'text-bg-dark':(isWeekend?'text-accent-red':'text-slate-500')}">${daysFull[dow]}</p><p class="text-lg font-bold ${isToday?'text-bg-dark':(isWeekend?'text-accent-red':'')}">${d.getDate()}</p>`;
+    const captured = new Date(d);
+    div.onclick = ()=>{ updateDashboard(captured); };
+    strip.appendChild(div);
+  }
+}
+function renderSaints(d){
+  const list = document.getElementById('saints-list');
+  list.innerHTML = '';
+  (d.saints||[]).forEach(s=>{
+    const div = document.createElement('div');
+    div.className = 'rounded-xl bg-white dark:bg-surf-dark border border-slate-200 dark:border-slate-800 p-4';
+    div.innerHTML = `<p class="font-bold text-sm mb-1">${s.name}</p><p class="text-slate-500 text-xs leading-relaxed">${s.life}</p>`;
+    list.appendChild(div);
+  });
+}
+
+// ─── READINGS ──────────────────────────────────────────────────────────────
+function renderReadings(){
+  const d = getDay(selectedDate);
+  const r = d.readings || { apostle: {ref:'—',cs:'—',ru:'—'}, gospel: {ref:'—',cs:'—',ru:'—'}, commentary: {text:'—',author:'—'} };
+  document.getElementById('readings-date').textContent = selectedDate.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
+  document.getElementById('apostle-ref').textContent = r.apostle?.ref || '—';
+  document.getElementById('gospel-ref').textContent = r.gospel?.ref || '—';
+  document.getElementById('commentary-text').textContent = r.commentary?.text || '—';
+  document.getElementById('commentary-author').textContent = '— '+(r.commentary?.author || '');
+  document.getElementById('sermon-gospel-ref').textContent = r.gospel.ref+' — '+r.gospel.ru.slice(0,60)+'...';
+  setReadingTab(readingTab);
+}
+function setReadingTab(tab){
+  readingTab = tab;
+  const d = getDay(selectedDate).readings;
+  document.getElementById('apostle-text').textContent = d.apostle[tab];
+  document.getElementById('gospel-text').textContent = d.gospel[tab];
+  document.getElementById('gospel-text').className = tab==='cs' ? 'cs-text leading-loose' : 'ru-text leading-loose';
+  document.getElementById('apostle-text').className = tab==='cs' ? 'cs-text leading-loose' : 'ru-text leading-loose';
+  document.getElementById('tab-cs').className = `flex-1 py-2 rounded-lg text-sm font-bold transition-colors ${tab==='cs'?'bg-primary text-bg-dark':'bg-slate-800 text-slate-400'}`;
+  document.getElementById('tab-ru').className = `flex-1 py-2 rounded-lg text-sm font-bold transition-colors ${tab==='ru'?'bg-primary text-bg-dark':'bg-slate-800 text-slate-400'}`;
+}
+
+// ─── SERMON ────────────────────────────────────────────────────────────────
+const SERMON_STRUCTURE = [
+  {key:'intro',icon:'wb_twilight',label:'Вступление',color:'bg-blue-900/40 border-blue-700/40'},
+  {key:'thesis',icon:'lightbulb',label:'Основная мысль',color:'bg-primary/10 border-primary/30'},
+  {key:'quote',icon:'format_quote',label:'Святоотеческая цитата',color:'bg-purple-900/40 border-purple-700/40'},
+  {key:'apply',icon:'favorite',label:'Приложение к жизни',color:'bg-green-900/40 border-green-700/40'},
+];
+const SERMON_TEMPLATES = {
+  "2026-03-09":{
+    intro:"Братие и сестры! Сегодня Святая Церковь призывает нас у врат Великого поста к первому и главнейшему условию духовного возрастания — взаимному прощению.",
+    thesis:"Господь наш Иисус Христос чётко указывает в сегодняшнем Евангелии: прощение, которое мы получаем от Бога, неотделимо от прощения, которое мы даём ближним. Это не торг с Богом, но указание на нашу духовную меру: сколько любви в нас, столько мы способны и принять.",
+    quote:"«Если ты имеешь что-либо против кого-нибудь, оставь это; ибо прежде всего нужно примириться с братом, а потом уже приступать к Богу». — Свт. Иоанн Златоуст",
+    apply:"Прежде чем войти в поприще Великого поста, обойди мысленно всех, с кем ты в раздоре. Попроси прощения первым — это подвиг, угодный Богу. Помни: пост без примирения — лишь диета.",
+    concl:"Войдём же в Великий пост с чистым сердцем, простившись друг с другом. Простите меня, братие! Аминь."
+  },
+  "default":{
+    intro:"Братие и сестры! Слово Божие, которое мы слышали сегодня, обращено к каждому из нас лично.",
+    thesis:"Евангелист указывает нам путь, по которому шёл Сам Господь. В основе сегодняшнего чтения — призыв к деятельной вере, не ограниченной внешним исполнением заповедей, но проникающей в самую глубину сердца.",
+    quote:"«Вера без дел мертва» (Иак 2:26). Святые отцы единогласно учат: истинная вера являет себя в любви к Богу и ближнему.",
+    apply:"Применим сказанное к своей жизни: где в этой неделе я мог явить любовь — и не явил? Где промолчал, когда надо было засвидетельствовать веру?",
+    concl:"Да укрепит нас Господь в вере живой и деятельной. Аминь."
+  }
+};
+function initSermon(){
+  const key = selectedDate.toISOString().slice(0,10);
+  const d = getDay(selectedDate);
+  document.getElementById('sermon-gospel-ref').textContent = (d.readings?.gospel?.ref || d.readings?.text?.split(';')[0] || '—') + ' ...';
+  sermonPlanGenerated = null;
+  document.getElementById('sermon-result-area').classList.add('hidden');
+  document.getElementById('sermon-plan').innerHTML='';
+  document.getElementById('sermon-generate-area').classList.remove('hidden');
+  const btn = document.getElementById('save-sermon-btn');
+  btn.disabled=true; btn.classList.add('opacity-50');
+  document.getElementById('sermon-topic').value = '';
+  document.getElementById('sermon-notes').value = '';
+}
+function generateSermon(){
+  const topic = document.getElementById('sermon-topic').value.trim() || "Жизнь по Евангелию";
+  const notes = document.getElementById('sermon-notes').value.trim();
+  const d = getDay(selectedDate);
+  const reading = d.readings?.text || d.readings?.gospel?.ref || "сегодняшнее чтение";
+
+  const loadingArea = document.getElementById('sermon-generate-area');
+  const oldContent = loadingArea.innerHTML;
+  loadingArea.innerHTML=`<div class="flex flex-col items-center justify-center py-12"><div class="animate-spin rounded-full size-10 border-2 border-primary border-t-transparent mb-4"></div><p class="text-slate-400 text-sm">ИИ анализирует зачало и тему "${topic}"...</p></div>`;
+  
+  setTimeout(()=>{
+    loadingArea.innerHTML = oldContent;
+    loadingArea.classList.add('hidden');
+    
+    // Имитация логики ИИ
+    const tmpl = {
+      intro: `Братие и сестры! Обратим взор к сегодняшнему чтению (${reading}), которое таинственным образом раскрывает нам тему: ${topic}.`,
+      thesis: `В центре нашего внимания — ${topic}. Господь призывает нас не просто слушать слово, но претворять его в жизнь, подобно тому как ${notes ? notes : 'древние подвижники преображали свои сердца'}.`,
+      quote: topic.toLowerCase().includes('прощен') 
+        ? "«Аще убо отпущаете человеком согрешения их, отпустит и вам Отец ваш Небесный» (Мф. 6:14)."
+        : "«Любовь долготерпит, милосердствует, любовь не завидует, любовь не превозносится» (1 Кор. 13:4).",
+      apply: `Как мы можем применить это сегодня? Постараемся в грядущий день хотя бы раз ${topic.toLowerCase().includes('люб') ? 'проявить искреннюю заботу о ближнем' : 'воздержаться от осуждения'}, помня о словах Христа.`
+    };
+    
+    sermonPlanGenerated = tmpl;
+    const plan = document.getElementById('sermon-plan');
+    const resultArea = document.getElementById('sermon-result-area');
+    resultArea.classList.remove('hidden');
+    plan.innerHTML='';
+    
+    SERMON_STRUCTURE.forEach(s=>{
+      const div=document.createElement('div');
+      div.className=`rounded-xl border p-4 ${s.color}`;
+      div.innerHTML=`<div class="flex items-center gap-2 mb-2"><span class="material-symbols-outlined text-primary text-base">${s.icon}</span><span class="text-xs font-bold uppercase tracking-widest text-slate-400">${s.label}</span></div><p class="text-sm text-slate-200 leading-relaxed" contenteditable="true">${tmpl[s.key]}</p>`;
+      plan.appendChild(div);
+    });
+    
+    const btn = document.getElementById('save-sermon-btn');
+    btn.disabled=false; btn.classList.remove('opacity-50');
+    document.getElementById('sermon-ambon-btn').classList.remove('hidden');
+  }, 1500);
+}
+
+function copyFullSermon(e) {
+  const parts = document.getElementById('sermon-plan').querySelectorAll('[contenteditable]');
+  let fullText = "План проповеди\n\n";
+  SERMON_STRUCTURE.forEach((s, i) => {
+    fullText += `${s.label.toUpperCase()}\n${parts[i]?.textContent || ''}\n\n`;
+  });
+  
+  navigator.clipboard.writeText(fullText).then(() => {
+    const btn = e ? e.currentTarget : document.getElementById('sermon-result-area').querySelector('button');
+    const originalContent = btn.innerHTML;
+    btn.innerHTML = '<span class="material-symbols-outlined text-lg">check</span> Скопировано!';
+    setTimeout(() => { btn.innerHTML = originalContent; }, 2000);
+  });
+}
+function saveSermon(){
+  if(!sermonPlanGenerated) return;
+  const d = getDay(selectedDate);
+  const sermons = JSON.parse(localStorage.getItem('sermons')||'[]');
+  const key = selectedDate.toISOString().slice(0,10);
+  const existing = sermons.findIndex(s=>s.date===key);
+  const parts = document.getElementById('sermon-plan').querySelectorAll('[contenteditable]');
+  const gospelRef = d.readings?.gospel?.ref || d.readings?.text?.split(';')[0] || '—';
+  const saved = {date:key,title:d.title,gospel:gospelRef,created:new Date().toISOString(),plan:{}};
+  SERMON_STRUCTURE.forEach((s,i)=>{ saved.plan[s.key]=parts[i]?parts[i].textContent:sermonPlanGenerated[s.key]; });
+  if(existing>=0) sermons[existing]=saved; else sermons.unshift(saved);
+  localStorage.setItem('sermons',JSON.stringify(sermons));
+  const btn = document.getElementById('save-sermon-btn');
+  btn.innerHTML='<span class="material-symbols-outlined text-primary text-sm">check</span><span class="text-primary text-xs font-bold">Сохранено</span>';
+  setTimeout(()=>{ btn.innerHTML='<span class="material-symbols-outlined text-primary text-sm">save</span><span class="text-primary text-xs font-bold">Сохранить</span>'; },2000);
+}
+
+// ─── TREBNICK ──────────────────────────────────────────────────────────────
+function renderTrebnick(){
+  const query = (document.getElementById('trebnick-search')?.value || '').toLowerCase();
+  const el = document.getElementById('trebnick-list');
+  el.innerHTML='';
+  TREBNICK_DATA.forEach((item,i)=>{
+    if (!item.title.toLowerCase().includes(query)) return;
+    const div=document.createElement('div');
+    div.className='rounded-xl bg-surf-dark border border-slate-800 p-5 flex items-center justify-between group active:border-primary/50 transition-all cursor-pointer';
+    div.onclick = () => showTrebnickAmbon(i);
+    div.innerHTML=`<div class="flex items-center gap-4"><div class="size-12 rounded-lg bg-slate-800 flex items-center justify-center flex-shrink-0 group-hover:bg-primary/20 transition-colors"><span class="material-symbols-outlined text-primary">${item.icon}</span></div><div class="text-left"><p class="text-base font-bold">${item.title}</p><p class="text-xs text-slate-500">Нажмите для чтения</p></div></div><span class="material-symbols-outlined text-slate-600">visibility</span>`;
+    el.appendChild(div);
+  });
+}
+function showTrebnickAmbon(idx) {
+  const item = TREBNICK_DATA[idx];
+  ambonSections = [{ label: item.title, text: item.prayer }];
+  ambonIdx = 0; renderAmbon();
+  document.getElementById('ambon-mode').classList.add('active');
+  document.body.style.overflow = 'hidden';
+}
+
+// ─── CALENDAR ──────────────────────────────────────────────────────────────
+const MONTHS_RU=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+function calNav(dir){ calMonth+=dir; if(calMonth>11){calMonth=0;calYear++;}if(calMonth<0){calMonth=11;calYear--;} renderCalendar(); }
+function renderCalendar(){
+  document.getElementById('cal-month-label').textContent=MONTHS_RU[calMonth]+' '+calYear;
+  const grid=document.getElementById('cal-grid'); grid.innerHTML='';
+  const first=new Date(calYear,calMonth,1); let dow=(first.getDay()+6)%7;
+  for(let i=0;i<dow;i++){ const e=document.createElement('div'); e.className='h-10'; grid.appendChild(e); }
+  const days=new Date(calYear,calMonth+1,0).getDate();
+  for(let d=1;d<=days;d++){
+    const dateStr=`${calYear}-${String(calMonth+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+    const entry=DB[dateStr]; const dt=new Date(calYear,calMonth,d);
+    const isToday=dt.toDateString()===today.toDateString();
+    const isSel=dt.toDateString()===selectedDate.toDateString();
+    const dow2=(dt.getDay()+6)%7; const isWeekend=dow2>=5;
+    const btn=document.createElement('button');
+    btn.className=`h-10 w-full rounded-lg text-sm font-bold flex items-center justify-center relative transition-all active:scale-90 ${isSel?'bg-primary text-bg-dark':isToday?'border-2 border-primary text-primary':''}${isWeekend&&!isSel?' text-accent-red':''}`;
+    btn.textContent=d;
+    if(entry&&!isSel){ const dot=document.createElement('span'); dot.className='absolute bottom-1 left-1/2 -translate-x-1/2 size-1 rounded-full bg-primary'; btn.appendChild(dot); }
+    const cap=new Date(calYear,calMonth,d);
+    btn.onclick=()=>{ selectedDate=cap; renderCalendar(); renderCalDayDetail(dateStr); };
+    grid.appendChild(btn);
+  }
+  renderCalDayDetail(selectedDate.toISOString().slice(0,10));
+}
+function renderCalDayDetail(dateStr){
+  const detail=document.getElementById('cal-day-detail'); detail.innerHTML='';
+  const d=DB[dateStr];
+  if(!d){ detail.innerHTML='<p class="text-slate-600 text-sm text-center mt-8">Нет данных для этого дня</p>'; return; }
+  detail.innerHTML=`<div class="rounded-xl bg-surf-dark border border-slate-800 p-5 mb-4"><div class="flex items-center gap-2 mb-1"><span class="size-2.5 rounded-full ${d.color_dot}"></span><span class="text-xs text-slate-500">${d.color_text} · Глас ${d.tone}</span></div><h3 class="font-serif font-bold text-xl text-slate-100 mb-1">${d.title}</h3><p class="text-slate-400 text-sm">${d.desc}</p><div class="mt-3 flex gap-2"><span class="text-xs px-2 py-1 rounded-full bg-slate-700 text-slate-300">${d.fast}</span></div></div>`;
+}
+
+// ─── LIBRARY ───────────────────────────────────────────────────────────────
+function renderLibrary(){
+  const q=(document.getElementById('lib-search')||{}).value||'';
+  const sermons=JSON.parse(localStorage.getItem('sermons')||'[]');
+  const filtered=sermons.filter(s=>!q||(s.title+s.gospel+JSON.stringify(s.plan)).toLowerCase().includes(q.toLowerCase()));
+  const list=document.getElementById('library-list');
+  const empty=document.getElementById('library-empty');
+  list.innerHTML='';
+  if(!filtered.length){ empty.classList.remove('hidden'); return; } else empty.classList.add('hidden');
+  filtered.forEach(s=>{
+    const d=new Date(s.date); const dateStr=d.toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
+    const div=document.createElement('div');
+    div.className='rounded-xl bg-surf-dark border border-slate-800 p-5 cursor-pointer hover:border-primary/40 transition-all sermon-card';
+    div.innerHTML=`<div class="flex items-start justify-between gap-2"><div><p class="font-bold text-base mb-1">${s.title}</p><p class="text-primary text-xs font-serif mb-2">${s.gospel}</p><p class="text-slate-500 text-xs">${dateStr}</p></div><span class="material-symbols-outlined text-slate-600 flex-shrink-0">chevron_right</span></div>${s.plan?.intro?`<p class="text-slate-400 text-xs mt-3 leading-relaxed line-clamp-2">${s.plan.intro}</p>`:''}`;
+    list.appendChild(div);
+  });
+}
+
+// ─── COPY BUTTON ────────────────────────────────────────────────────────────
+function copyText(btn, textId){
+  const text = document.getElementById(textId).textContent;
+  navigator.clipboard.writeText(text).then(()=>{
+    const icon = btn.querySelector('.material-symbols-outlined');
+    const label = btn.querySelector('span:last-child');
+    icon.textContent = 'check_circle';
+    icon.className = icon.className.replace('text-slate-400','text-green-400');
+    label.textContent = 'Скопировано';
+    setTimeout(()=>{
+      icon.textContent = 'content_copy';
+      icon.className = icon.className.replace('text-green-400','text-slate-400');
+      label.textContent = 'Копировать';
+    }, 2000);
+  }).catch(err => console.error('Ошибка копирования:', err));
+}
+
+// ─── SETTINGS ──────────────────────────────────────────────────────────────
+function setFontSize(delta){ fontSize=Math.max(12,Math.min(24,fontSize+delta)); localStorage.setItem('fontSize',fontSize); document.documentElement.style.fontSize=fontSize+'px'; document.getElementById('font-size-label').textContent=fontSize; }
+function setAmbonFontSize(val) {
+  ambonFontSize = val;
+  localStorage.setItem('ambonFontSize', val);
+  document.getElementById('ambon-size-label').textContent = val + 'px';
+  const content = document.getElementById('ambon-content');
+  if(content) content.style.fontSize = `clamp(1.6rem, ${val/4}vw, ${val*2}px)`; 
+}
+function shareWithRegent(e) {
+  if (e) e.stopPropagation();
+  const d = getDay(selectedDate);
+  const color = COLOR_MAP[d.color] || COLOR_MAP.gold;
+  const tone = d.tone ? `Глас ${d.tone}` : (d.liturgics?.tone && d.liturgics.tone !== '-' ? `Глас ${d.liturgics.tone}` : 'Безгласен');
+  const text = `☦️ *Информация для регента*\n\n` +
+               `📅 *Дата:* ${selectedDate.toLocaleDateString('ru-RU', {day:'numeric', month:'long'})}\n` +
+               `🏷 *Служба:* ${d.title}\n` +
+               `🎵 *${tone}*\n` +
+               `🎨 *Цвет:* ${d.color_text || color.label}\n` +
+               `🍽 *${d.fast || d.liturgics?.fasting?.description || 'Пост уточняется'}*\n\n` +
+               `📖 *Чтения:* ${document.getElementById('readings-text').textContent}`;
+  
+  if (navigator.share) {
+    navigator.share({ title: 'Богослужебная заметка', text: text }).catch(() => {});
+  } else {
+    navigator.clipboard.writeText(text);
+    alert('Текст скопирован для отправки в мессенджер');
+  }
+}
+function saveApiKey(){ localStorage.setItem('apiKey',document.getElementById('api-key-input').value); document.getElementById('api-key-input').value=''; alert('API ключ сохранён'); }
+
+// ─── AMBON MODE ────────────────────────────────────────────────────────────
+function showAmbon(){
+  const d=getDay(selectedDate).readings || {};
+  ambonSections = [];
+  if (d.text) {
+    ambonSections.push({label:'Чтение дня', text: d.text});
+  } else if (d.apostle) {
+    ambonSections.push({label:'Апостол · '+d.apostle.ref, text:d.apostle.cs});
+    ambonSections.push({label:'Евангелие · '+d.gospel.ref, text:d.gospel.cs});
+  }
+  if (d.commentary && d.commentary.text) {
+    ambonSections.push({label:'Толкование', text:d.commentary.text+'\n\n— '+d.commentary.author});
+  }
+  
+  ambonIdx=0; renderAmbon();
+  document.getElementById('ambon-mode').classList.add('active');
+  document.body.style.overflow='hidden';
+}
+
+function showSermonAmbon() {
+  if (!sermonPlanGenerated) return;
+  ambonSections = [
+    { label: 'Вступление', text: sermonPlanGenerated.intro },
+    { label: 'Основная мысль', text: sermonPlanGenerated.thesis },
+    { label: 'Святоотеческая цитата', text: sermonPlanGenerated.quote },
+    { label: 'Приложение к жизни', text: sermonPlanGenerated.apply }
+  ];
+  ambonIdx = 0; renderAmbon();
+  document.getElementById('ambon-mode').classList.add('active');
+  document.body.style.overflow = 'hidden';
+}
+function hideAmbon(){ document.getElementById('ambon-mode').classList.remove('active'); document.body.style.overflow=''; }
+function renderAmbon(){
+  const s=ambonSections[ambonIdx];
+  document.getElementById('ambon-section-label').textContent=s.label;
+  const content = document.getElementById('ambon-content');
+  content.textContent=s.text;
+  content.style.fontSize = `clamp(1.6rem, ${ambonFontSize/4}vw, ${ambonFontSize*2}px)`; 
+  const dots=document.getElementById('ambon-dots'); dots.innerHTML='';
+  ambonSections.forEach((_,i)=>{ const d=document.createElement('span'); d.className=`size-2 rounded-full ${i===ambonIdx?'bg-white':'bg-white/30'}`; dots.appendChild(d); });
+}
+function nextAmbonSection(){ if(ambonIdx<ambonSections.length-1){ ambonIdx++; renderAmbon(); } }
+function prevAmbonSection(){ if(ambonIdx>0){ ambonIdx--; renderAmbon(); } }
+
+// ─── INIT ──────────────────────────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(err => console.log('SW registration failed', err));
+  });
+}
+applyTheme();
+document.documentElement.style.fontSize=fontSize+'px';
+document.getElementById('font-size-label').textContent=fontSize;
+if(localStorage.getItem('apiKey')) document.getElementById('api-key-input').placeholder='••••••••••••••';
+document.getElementById('ambon-font-slider').value = ambonFontSize;
+document.getElementById('ambon-size-label').textContent = ambonFontSize + 'px';
+renderHome();
+</script>
+</body>
+</html>
